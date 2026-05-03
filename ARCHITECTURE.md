@@ -4,14 +4,14 @@ This document explains where Monitor's responsibilities live and which boundarie
 
 ## System Overview
 
-Monitor is a WSL-first CLI utility for capturing the Windows desktop and summarizing visible activity over time. The current implementation is organized around a small Bash entrypoint that coordinates screenshot capture, Codex CLI image analysis, local text-file storage, and terminal status output.
+Monitor is a WSL-first CLI utility for capturing the Windows desktop and summarizing visible activity over time. The current implementation is organized around a small Bash entrypoint that coordinates screenshot capture, Codex CLI image analysis, Codex CLI run-summary updates, local text-file storage, and terminal dashboard output.
 
 The codebase keeps capture, analysis, storage, and reporting as separate functions even though they currently live in one Bash script. That separation matters because future versions may swap Codex CLI analysis for a local OCR or local vision backend.
 
 ## Codemap
 
 - `scripts/win-screenshot` - Existing Windows/WSL capture helper. It shells out to PowerShell and Win32 APIs to save a full desktop PNG.
-- `src/monitor.sh` - CLI entrypoint. It parses flags, loads `.env`, runs the foreground loop, calls capture and analyzer commands, updates summary files, and prints status.
+- `src/monitor.sh` - CLI entrypoint. It parses flags, loads `.env`, runs the foreground loop, calls capture and analyzer commands, updates summary files, and renders the terminal dashboard.
 - `tests/monitor_cli_test.sh` - Bash test script. It exercises CLI behavior with fake capture and fake analyzer commands.
 - `.monitor/runs/` - Default local artifact root for sensitive run output. This path is ignored by git.
 - `.env.example` - Documents local Monitor settings. It must not contain secrets.
@@ -21,7 +21,7 @@ The codebase keeps capture, analysis, storage, and reporting as separate functio
 
 ## Main Flows
 
-The monitoring flow starts when a user runs `bash src/monitor.sh`. The script loads `.env` if present, applies shell environment values and CLI flags, creates a timestamped run directory, and enters a foreground loop. Each iteration calls `scripts/win-screenshot`, sends the resulting PNG to `codex exec --image`, writes a per-screenshot summary, updates the aggregate `activity-summary.md`, appends an `index.tsv` row, prints status, and sleeps until the next interval.
+The monitoring flow starts when a user runs `bash src/monitor.sh`. The script loads `.env` if present, applies shell environment values and CLI flags, creates a human-readable timestamped run directory, and enters a foreground loop. Each iteration calls `scripts/win-screenshot`, sends the resulting PNG to `codex exec --image`, writes a per-screenshot summary using the same human-readable datetime base name as the screenshot, runs a second text-only `codex exec` call to refresh `current-summary.md` after successful image analysis, updates the aggregate `activity-summary.md`, appends an `index.tsv` row, renders the dashboard, and sleeps until the next interval.
 
 The test flow avoids real desktop capture and real Codex usage. Tests provide fake commands that write known outputs, then verify that the CLI creates the expected files and continues after analyzer failures.
 
@@ -41,9 +41,9 @@ The first implementation should not require an OpenAI Platform API key.
 
 The WSL-to-Windows boundary is owned by `scripts/win-screenshot`. It depends on `powershell.exe` and `wslpath`.
 
-The model-analysis boundary is owned by the analyzer command. For v1, that command is Codex CLI with image input. Screenshots cross this boundary and may be sent to OpenAI through the user's Codex session.
+The model-analysis boundary is owned by the analyzer command. For v1, that command is Codex CLI. Screenshots cross this boundary during image analysis and per-screenshot summaries cross it again during current-summary updates, so both steps may use the user's Codex session.
 
-The filesystem boundary is local and sensitive. Run artifacts are written under `.monitor/runs/<timestamp>/`; contributors should not add generated run artifacts to git.
+The filesystem boundary is local and sensitive. Run artifacts are written under `.monitor/runs/<YYYY-MM-DD_HH-MM-SS>/`; contributors should not add generated run artifacts to git. Each run currently contains `screenshots/`, `summaries/`, `current-summary.md`, `activity-summary.md`, and `index.tsv`.
 
 ## Cross-Cutting Concerns
 

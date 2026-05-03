@@ -30,11 +30,11 @@ The near-term contributor is a human or coding agent extending the first CLI. Th
 
 ### Monitor CLI
 
-`Core`: `src/monitor.sh` is a foreground Bash CLI. It loads `.env` settings, parses flags, creates a timestamped run directory, captures screenshots, invokes Codex CLI image analysis, writes per-screenshot summaries, updates `activity-summary.md`, appends `index.tsv`, and prints terminal status after each capture cycle.
+`Core`: `src/monitor.sh` is a foreground Bash CLI. It loads `.env` settings, parses flags, creates a human-readable timestamped run directory, captures screenshots, invokes Codex CLI image analysis, writes per-screenshot summaries with human-readable datetime filenames, updates `current-summary.md` with a second Codex text pass after each successful screenshot, updates `activity-summary.md`, appends `index.tsv`, and prints a live terminal dashboard.
 
 ### Codex CLI Analyzer
 
-`Core`: Monitor invokes Codex CLI with screenshot image input. This avoids direct OpenAI Platform API calls and avoids requiring an `OPENAI_API_KEY`, but it still uses Codex plan capacity or credits.
+`Core`: Monitor invokes Codex CLI with screenshot image input, then invokes Codex CLI again with text input to maintain the run-level current summary. This avoids direct OpenAI Platform API calls and avoids requiring an `OPENAI_API_KEY`, but it still uses Codex plan capacity or credits.
 
 ### Fake-Command Test Harness
 
@@ -52,7 +52,7 @@ A WSL user can run `scripts/win-screenshot [output.png]` to capture the Windows 
 
 ### Monitoring Run
 
-The main workflow starts with `bash src/monitor.sh`. The CLI captures a screenshot every 60 seconds by default, asks Codex CLI to summarize each image, updates an aggregate activity summary, and prints run status in the terminal. The default run continues until stopped with Ctrl-C; `--once` and `--count N` provide bounded runs.
+The main workflow starts with `bash src/monitor.sh`. The CLI captures a screenshot every 60 seconds by default, asks Codex CLI to summarize each image, asks Codex CLI to refresh the run-level current summary after successful image analysis, updates deterministic rollup files, and prints a polished terminal dashboard. The dashboard shows bounded progress as `x/y`, unbounded progress as `x/∞`, percentage complete, time to the next screenshot, estimated time to completion, output paths, the latest analysis excerpt, and the current summary excerpt. The default run continues until stopped with Ctrl-C; `--once` and `--count N` provide bounded runs.
 
 ### CLI Validation
 

@@ -10,7 +10,7 @@ The first implementation should continue from `plans/00-first-monitor-cli.md`.
 
 ## Product Direction
 
-Monitor is an internal prototype CLI utility for Ubuntu running inside Windows 11 WSL. It is intended to capture periodic Windows desktop screenshots, analyze them with Codex CLI image input, and maintain local text summaries of visible activity over time.
+Monitor is an internal prototype CLI utility for Ubuntu running inside Windows 11 WSL. It is intended to capture periodic Windows desktop screenshots, analyze them with Codex CLI image input, maintain local text summaries of visible activity over time, and show transparent live terminal progress while it runs.
 
 Do not implement direct OpenAI Platform API calls for the first version. The planned analyzer is Codex CLI, not an `OPENAI_API_KEY` integration.
 
@@ -81,7 +81,7 @@ The screenshot helper can be smoke-tested on Windows 11 WSL with:
 scripts/win-screenshot /tmp/monitor-smoke.png
 ```
 
-Live smoke tests with `bash src/monitor.sh --once` require `codex login` and consume Codex plan usage or credits.
+Live smoke tests with `bash src/monitor.sh --once` require `codex login` and consume Codex plan usage or credits. A successful one-shot run makes one image-analysis Codex call and one text-summary Codex call.
 
 ## Testing Guidelines
 

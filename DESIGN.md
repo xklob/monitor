@@ -10,24 +10,33 @@ The interface should never feel stealthy, decorative, or ambiguous about sensiti
 
 ## 2. Terminal Output Rules
 
-The CLI should print concise plain text after each screenshot cycle. The status output should include:
+The CLI should render a concise live dashboard while a run is active. When stdout is an interactive terminal, it may use ANSI color, bold labels, and screen refreshes. When stdout is redirected, when `TERM=dumb`, or when `NO_COLOR` is set, output should degrade to readable plain text blocks.
+
+The dashboard should include:
 
 - screenshot count
+- bounded progress such as `1/10`
+- unbounded progress such as `1/∞`
+- percentage complete, using `∞%` for unbounded runs
+- a stable progress bar
 - capture interval
+- time to the next screenshot
+- estimated time to completion, using `∞` for unbounded runs
 - analyzer name, initially `codex`
 - output directory
 - latest screenshot path
-- latest summary path
-- current aggregate activity summary
+- latest per-screenshot analysis path
+- latest per-screenshot analysis excerpt
+- current run-level summary excerpt
 - any analyzer or capture error for the latest cycle
 
-Terminal output should avoid animations, spinners, and progress bars in v1. Long-running status should remain readable in scrollback.
+The dashboard should avoid dumping every full analysis into the terminal. Show short excerpts for the latest analysis and current summary, and keep the full Markdown artifacts in the run directory.
 
 ## 3. Text File Output Rules
 
 Run artifacts should be easy to inspect with ordinary terminal tools.
 
-Per-screenshot summaries should be timestamped and concise. The aggregate `activity-summary.md` should read like a brief timeline, not a raw log dump.
+Per-screenshot summaries should be timestamped and concise. `current-summary.md` should read like the best current narrative of the run so far. The aggregate `activity-summary.md` should remain a deterministic rollup and brief timeline, not a raw log dump.
 
 `index.tsv` should be machine-readable enough for later scripts while still understandable in a text editor.
 

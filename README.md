@@ -13,8 +13,9 @@ The primary workflow is:
 1. Run `bash src/monitor.sh`.
 2. The CLI captures a full Windows desktop screenshot once per minute by default.
 3. Each screenshot is sent to the local Codex CLI with image input for analysis.
-4. Screenshots and text summaries are saved under `.monitor/runs/`.
-5. The terminal shows the screenshot count, capture interval, analyzer, save path, latest summary, and current activity summary.
+4. After each successful screenshot analysis, Codex CLI updates a concise run-level `current-summary.md`.
+5. Screenshots and text summaries are saved under `.monitor/runs/`.
+6. The terminal shows a live dashboard with progress, percentage complete, countdowns, analyzer, save path, latest analysis, and current summary.
 
 For a bounded smoke test, run:
 
@@ -28,7 +29,7 @@ The default run has no count limit and continues until stopped with Ctrl-C.
 
 ChatGPT subscription billing and OpenAI Platform API billing are separate. A ChatGPT subscription does not make OpenAI API usage free. Monitor therefore avoids direct OpenAI API calls in its first version: it does not require `OPENAI_API_KEY`, and it does not create API charges through `platform.openai.com`.
 
-The analyzer uses `codex exec --image ...`, which relies on Codex CLI access through the user's ChatGPT/Codex plan. That usage is still subject to Codex plan limits and may consume Codex credits depending on account type, plan, and usage volume. It is not a zero-usage local model.
+The analyzer uses `codex exec --image ...`, which relies on Codex CLI access through the user's ChatGPT/Codex plan. Monitor also invokes a second text-only Codex pass after each successful screenshot to maintain `current-summary.md`. That usage is still subject to Codex plan limits and may consume Codex credits depending on account type, plan, and usage volume. It is not a zero-usage local model.
 
 Helpful official references:
 
@@ -132,7 +133,7 @@ Run a live one-shot capture and Codex analysis after `codex login`:
 bash src/monitor.sh --once
 ```
 
-The live smoke test captures the host Windows desktop and consumes Codex plan usage or credits.
+The live smoke test captures the host Windows desktop and consumes Codex plan usage or credits. A successful one-shot run now makes two Codex calls: one image analysis call and one text summary update call.
 
 Use lightweight repository checks before review:
 
