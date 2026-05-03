@@ -1,138 +1,75 @@
-# Architecture: [Project Name]
+# Architecture: Monitor
 
-Keep this document short, stable, and practical. Its job is to help a new contributor answer two questions quickly:
-
-1. Where does the thing that does X live?
-2. What architectural boundaries or invariants must I not break while changing it?
-
-Prefer durable structure over transient details. Name important directories, modules, entry points, and types, but do not turn this file into low-level implementation notes.
+This document explains where Monitor's responsibilities live and which boundaries should stay intact as the prototype grows.
 
 ## System Overview
 
-Describe the problem the project solves from a user's perspective.
+Monitor is a WSL-first CLI utility for capturing the Windows desktop and summarizing visible activity over time. The current implementation is organized around a small Bash entrypoint that coordinates screenshot capture, Codex CLI image analysis, local text-file storage, and terminal status output.
 
-Cover:
-- What the system does.
-- The main kinds of users or operators.
-- The most important user-visible workflows.
-- The one-sentence explanation of how the codebase is organized to support those workflows.
-
-Example starter:
-
-"[Project Name] lets [user] do [core job]. The codebase is organized around [major layers or subsystems], with [boundary] separating [concern A] from [concern B]."
+The codebase keeps capture, analysis, storage, and reporting as separate functions even though they currently live in one Bash script. That separation matters because future versions may swap Codex CLI analysis for a local OCR or local vision backend.
 
 ## Codemap
 
-List the main code areas and what each one owns. Keep it at the level of directories, packages, services, major modules, or top-level entry points.
-
-Suggested shape:
-- `src/[entrypoint]` - Starts the application, wires dependencies, and owns process startup.
-- `src/[feature_or_domain]` - Contains the core business rules for ...
-- `src/[api_or_transport]` - Accepts external requests and translates them into domain operations.
-- `src/[storage_or_infra]` - Talks to databases, queues, filesystems, or external APIs.
-- `CODESTYLE.md` - Owns source formatting, naming, TypeScript annotation expectations, documentation style, and strict commenting standards for template-derived code.
-- `.codex/config.toml` - Owns project-scoped Codex defaults, including the default model used by trusted Codex sessions.
-- `.agents/skills/` - Owns repo-local agent workflows. `project-bootstrap` guides the first template-to-project customization pass, `ask-questions-if-underspecified` protects unclear work from premature implementation, and `agent-browser` points agents to version-matched browser automation guidance.
-- `plans/` - Stores ExecPlans for substantial work. Plan filenames use two-digit prefixes, such as `00-add-feature-x.md`, so multiple plans sort in the order they were created.
-- `scripts/` - Stores portable contributor utilities that should work from any clone in the expected environment. `scripts/win-screenshot` captures the full Windows desktop from Windows 11 with WSL by invoking Windows PowerShell and the Win32 desktop capture APIs.
-- `tests/` - Mirrors `src/` and verifies ...
-- `assets/` - Stores static assets used by ...
-
-Add more sections only when the project genuinely needs them.
+- `scripts/win-screenshot` - Existing Windows/WSL capture helper. It shells out to PowerShell and Win32 APIs to save a full desktop PNG.
+- `src/monitor.sh` - CLI entrypoint. It parses flags, loads `.env`, runs the foreground loop, calls capture and analyzer commands, updates summary files, and prints status.
+- `tests/monitor_cli_test.sh` - Bash test script. It exercises CLI behavior with fake capture and fake analyzer commands.
+- `.monitor/runs/` - Default local artifact root for sensitive run output. This path is ignored by git.
+- `.env.example` - Documents local Monitor settings. It must not contain secrets.
+- `plans/` - Stores ordered ExecPlans. The first implementation plan is `plans/00-first-monitor-cli.md`.
+- `.codex/config.toml` - Project-scoped Codex defaults for contributors. It is not Monitor runtime configuration.
+- `.agents/skills/` - Repo-local agent workflows for bootstrap, clarification, and browser automation.
 
 ## Main Flows
 
-Describe the few core request or data flows that matter most.
+The monitoring flow starts when a user runs `bash src/monitor.sh`. The script loads `.env` if present, applies shell environment values and CLI flags, creates a timestamped run directory, and enters a foreground loop. Each iteration calls `scripts/win-screenshot`, sends the resulting PNG to `codex exec --image`, writes a per-screenshot summary, updates the aggregate `activity-summary.md`, appends an `index.tsv` row, prints status, and sleeps until the next interval.
 
-Use prose or a short numbered list. For each flow, state:
-- Where it starts.
-- Which layers it passes through.
-- Where side effects happen.
-- Where validation, authorization, persistence, or rendering decisions are made.
-
-Template:
-1. A [request/event/user action] enters through `[path or module]`.
-2. `[module]` validates and normalizes the input.
-3. `[module]` applies the core business rules.
-4. `[module]` performs side effects such as persistence, network calls, or rendering.
-5. `[module]` returns a result to `[caller or UI]`.
-
-Template bootstrap flow:
-1. A contributor clones the template and asks Codex to use `.agents/skills/project-bootstrap/SKILL.md`.
-2. The skill instructs the agent to inspect the current clone, gather the product brief, challenge risky choices, and confirm the bootstrap scope.
-3. The agent updates root control documents and installs approved setup tooling without implementing product feature code.
-4. The agent writes the next ordered ExecPlan under `plans/` so the first implementation slice can proceed from repository context instead of chat history.
+The test flow avoids real desktop capture and real Codex usage. Tests provide fake commands that write known outputs, then verify that the CLI creates the expected files and continues after analyzer failures.
 
 ## Architectural Invariants
 
-State the rules that should stay true even as the code changes.
+Screenshot and summary artifacts must stay under `.monitor/` by default and must remain ignored by git.
 
-Examples:
-- Domain logic does not import UI code.
-- Transport handlers do not contain business rules.
-- Persistence code is the only layer allowed to know table or collection layout.
-- Feature modules may depend on shared utilities, but shared utilities may not depend on feature modules.
-- Tests should verify behavior through public entry points before relying on internals.
+Monitor runtime configuration belongs in environment variables, `.env`, and CLI flags. `.codex/config.toml` is only for Codex contributor defaults.
 
-Write the invariants that matter for this repository, not generic ones.
+The capture helper owns Windows desktop capture. The CLI calls `scripts/win-screenshot` rather than copying its Win32 or PowerShell logic.
+
+The analyzer boundary must be command-based. The CLI can default to Codex CLI, but it should be possible to add another analyzer command later without rewriting the capture loop.
+
+The first implementation should not require an OpenAI Platform API key.
 
 ## Boundaries & External Dependencies
 
-Call out important system boundaries and what crosses them.
+The WSL-to-Windows boundary is owned by `scripts/win-screenshot`. It depends on `powershell.exe` and `wslpath`.
 
-Examples:
-- Browser to server boundary.
-- API layer to domain layer boundary.
-- Domain layer to persistence boundary.
-- Application to third-party service boundary.
-- Build-time generation to runtime execution boundary.
+The model-analysis boundary is owned by the analyzer command. For v1, that command is Codex CLI with image input. Screenshots cross this boundary and may be sent to OpenAI through the user's Codex session.
 
-For each boundary, note:
-- Which module owns it.
-- What type of data crosses it.
-- What must be validated or translated there.
+The filesystem boundary is local and sensitive. Run artifacts are written under `.monitor/runs/<timestamp>/`; contributors should not add generated run artifacts to git.
 
 ## Cross-Cutting Concerns
 
-Document the concerns that affect multiple areas of the codebase.
+### Privacy
 
-Possible topics:
-- Authentication and authorization.
-- Logging and observability.
-- Error handling.
-- Configuration and secrets.
-- Performance constraints.
-- Background jobs or asynchronous work.
-- Caching.
-- Accessibility.
-- Multi-tenancy.
+Screenshots can contain passwords, messages, documents, and personal information. Keep storage local, obvious, and ignored by git. Do not add remote sync, sharing, or cloud storage without updating `PRODUCT.md`, `ROADMAP.md`, and this file.
 
-Only include the concerns that materially shape the project.
+### Error Handling
+
+The first CLI should fail fast for missing required commands or invalid configuration. During a run, analyzer failures should be recorded and the loop should continue, because one failed screenshot should not destroy the rest of the session record.
 
 ### Configuration
 
-Codex-specific defaults live in `.codex/config.toml`. Keep this file limited to project-scoped agent configuration; do not use it as an application configuration file once runtime code exists.
+The precedence is CLI flags first, existing shell environment second, `.env` third, then built-in defaults. `.env` is for Monitor settings only and should not include OpenAI API keys in v1. `MONITOR_ENV_FILE` is available as a test hook for loading a temporary env file.
 
 ## How To Extend The System Safely
 
-Give a new contributor a short playbook for common changes.
+To understand or revise the first CLI, start with `src/monitor.sh`, then check `tests/monitor_cli_test.sh` and `plans/00-first-monitor-cli.md`.
 
-Template prompts:
-- To add a new feature, start in ...
-- To add a new external integration, extend ...
-- To add a new page or screen, wire it through ...
-- To change shared data shapes, update ... and then validate ...
-- To change the default Codex model, update `.codex/config.toml` and the control documents that describe the agent workflow.
-- To customize a fresh clone for a real project, use `.agents/skills/project-bootstrap/SKILL.md`, then execute the ordered ExecPlan it creates in a later implementation pass.
-- To add or change repo-local agent workflows, keep them under `.agents/skills/`, make the frontmatter trigger description specific, and update `README.md`, `PRODUCT.md`, `ARCHITECTURE.md`, and `AGENTS.md` when the workflow changes how contributors use the template.
-- To change source conventions or commenting standards, update `CODESTYLE.md` and remove duplicated wording from other control documents.
-- To add or change portable contributor tools, keep them under `scripts/`, document their environment assumptions in `README.md` and `AGENTS.md`, and validate them from a fresh repository-relative command when practical.
+To add a new analyzer, preserve the command boundary and add tests that run without external services.
 
-If there are common mistakes, name them explicitly.
+To add a UI, update `DESIGN.md`, add visual validation requirements to the relevant ExecPlan, and keep the CLI text-file workflow intact unless the product direction changes.
+
+To change artifact storage or retention, update `PRODUCT.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `README.md`, and `.gitignore` in the same change.
 
 ## Open Questions
 
-Track unresolved architectural questions that should stay visible.
-
-- [Question]
-- [Question]
+- Should the analyzer prompt produce strict JSON, Markdown, or both?
+- Should a later local analyzer use OCR only, a local multimodal model, or a hybrid pipeline?

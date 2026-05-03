@@ -1,143 +1,97 @@
-# Product State: [Project Name]
+# Product State: Monitor
 
-Use this document as the durable source of truth for the product's current state. Its purpose is to answer, at any given moment, "what does this system do for users right now?"
-
-This file is for current, user-visible reality. Update it when the repository gains, removes, or materially changes a feature, workflow, product constraint, or scope boundary that affects how a user experiences the system.
-
-This file is not a temporary status report, sprint tracker, or implementation notebook. Keep it focused on stable product truth rather than day-by-day progress.
+This file describes Monitor's current user-visible truth. It should be updated whenever the repository gains, removes, or materially changes a workflow, capability, limitation, or user-facing behavior.
 
 ## 1. Product Summary
 
-Describe the product in a few paragraphs from the user's perspective.
+Monitor is an internal prototype CLI utility for a single user working on Windows 11 with Ubuntu WSL. Its job is to periodically capture the Windows desktop, summarize what is visible, and preserve a text record of what the user appears to be doing over time.
 
-Cover:
-- who the product is for
-- what core job it helps them do
-- what a successful outcome looks like for the user
-- the current stage of the product, such as early prototype, internal tool, beta, or production system
-
-Example starter:
-
-"[Project Name] helps [user] do [job]. Today, the product supports [current core workflow] and is intended for [audience]. The current version is best understood as [stage], with emphasis on [current strengths or focus]."
+Today, Monitor provides a Bash CLI at `src/monitor.sh`, a Windows desktop screenshot helper, fake-command tests, project-specific documentation, local Codex configuration, and an implementation ExecPlan. The first CLI is best understood as a local prototype.
 
 ## 2. Users and Jobs To Be Done
 
-List the main user types or operators and the concrete jobs they need the product to perform.
+The primary user is a developer or operator working locally in WSL on a Windows 11 machine. They want a lightweight way to reconstruct their recent activity from periodic screenshots and summaries without manually journaling every context switch.
 
-For each one, describe:
-- who they are
-- what they are trying to accomplish
-- what matters most to them in the current version
-
-Keep this grounded in present reality, not aspirational personas that the product does not yet serve.
+The near-term contributor is a human or coding agent extending the first CLI. They need clear project boundaries, dependency expectations, storage rules, and validation commands.
 
 ## 3. Current Capabilities
 
-Describe the product's current capabilities in terms of user-visible behavior.
-
-Use short subsections or bullets, but make each capability concrete. For every capability, state:
-- what the user can do
-- where that capability appears in the product
-- any important limits or preconditions
-- the maturity of the capability if that matters
-
-Suggested maturity labels:
-- `Core` for relied-on behavior the product depends on
-- `Experimental` for user-visible behavior that exists but may change substantially
-- `Deprecated` for behavior that still exists but should be retired
-
-If a small or medium feature lands without an ExecPlan, this section should usually still be updated if the change affects what a user can do.
-
-### Agent Runtime Defaults
-
-`Core`: The template includes a project-scoped Codex configuration file at `.codex/config.toml`. When a contributor uses Codex in a trusted checkout, Codex should use `gpt-5.5` as the default model for work in this repository.
-
-### Guided Project Bootstrap Skill
-
-`Core`: The template includes a repo-local `project-bootstrap` skill at `.agents/skills/project-bootstrap/SKILL.md`. After cloning, a contributor can ask Codex to use this skill to gather the product brief, propose safer alternatives when needed, update the root control documents, install approved frameworks or packages for the initial toolchain, and create an ordered ExecPlan for the first setup work. The skill is not for implementing product feature code.
-
-### Ordered ExecPlan Guidance
-
-`Core`: The template instructs contributors to save substantial-work plans under `plans/` with two-digit ordered filename prefixes, such as `00-add-feature-x.md` and `01-security-overhaul.md`. The ordering rule keeps multiple active or historical ExecPlans easy to scan without relying on chat history or issue context.
-
-### Code Convention Expectations
-
-`Core`: The template includes `CODESTYLE.md` as the canonical source for code conventions and strict commenting standards. This expectation is part of the current agent-assisted workflow and review standard for template-derived repositories, and other documents should point to `CODESTYLE.md` instead of duplicating detailed style rules.
-
-### Professional UI/UX Review Expectations
-
-`Core`: The template requires UI-affecting ExecPlan work to finish with the professional UI/UX review pass defined in `DESIGN.md`. Contributors must judge rendered output against product-quality standards for hierarchy, workflow ergonomics, responsive behavior, accessible interaction states, spacing, typography, and predictable feedback before calling UI or frontend work complete.
-
 ### Windows/WSL Desktop Screenshot Helper
 
-`Core`: The template includes `scripts/win-screenshot`, a portable helper for contributors running Windows 11 with Codex or another agent inside WSL. The script captures the full host Windows desktop, including shell UI such as the taskbar, when evidence needs to show the entire desktop rather than a browser page alone.
+`Core`: [scripts/win-screenshot](scripts/win-screenshot) captures the full Windows virtual desktop from a WSL checkout and saves it as a PNG. It requires Windows 11, `powershell.exe`, and `wslpath`.
+
+### Project-Specific Bootstrap Documentation
+
+`Core`: The root control documents now describe Monitor rather than the generic template. They define the current product state, roadmap, architecture, code style, terminal design expectations, and agent workflow.
+
+### First Implementation ExecPlan
+
+`Core`: [plans/00-first-monitor-cli.md](plans/00-first-monitor-cli.md) describes the first runnable CLI implementation and records validation results, decisions, and follow-up context.
+
+### Monitor CLI
+
+`Core`: `src/monitor.sh` is a foreground Bash CLI. It loads `.env` settings, parses flags, creates a timestamped run directory, captures screenshots, invokes Codex CLI image analysis, writes per-screenshot summaries, updates `activity-summary.md`, appends `index.tsv`, and prints terminal status after each capture cycle.
+
+### Codex CLI Analyzer
+
+`Core`: Monitor invokes Codex CLI with screenshot image input. This avoids direct OpenAI Platform API calls and avoids requiring an `OPENAI_API_KEY`, but it still uses Codex plan capacity or credits.
+
+### Fake-Command Test Harness
+
+`Core`: `tests/monitor_cli_test.sh` verifies CLI behavior with fake screenshot and fake analyzer commands. These tests do not capture the real desktop and do not consume Codex usage.
 
 ## 4. Core Workflows
 
-Describe the end-to-end workflows that currently define the product.
+### Repository Bootstrap And Planning
 
-For each workflow, explain:
-- how it starts
-- what the user does
-- what result they get
-- where the workflow currently ends
+A contributor reads the root control documents, verifies the lightweight repository checks, and continues from the ordered ExecPlan in `plans/`. This workflow currently ends with a project-specific repository ready for implementation.
 
-Focus on the workflows that are actually available now. If a workflow is partial, say so clearly.
+### Manual Desktop Screenshot Capture
 
-### Agent-Assisted Repository Work
+A WSL user can run `scripts/win-screenshot [output.png]` to capture the Windows desktop. The script prints the saved PNG path on success. This helper is available now and will be reused by the planned Monitor CLI.
 
-A human or agent opens the repository, reads the root control documents, and uses the checked-in `.codex/config.toml` default for Codex-assisted work. For complex work, they create or continue an ExecPlan in `plans/` using the next ordered filename prefix before implementing from that plan. The workflow ends with repository changes that preserve the control-document contract and can be validated with the lightweight checks in `README.md` until a real toolchain exists.
+### Monitoring Run
 
-### Template-To-Project Bootstrap
+The main workflow starts with `bash src/monitor.sh`. The CLI captures a screenshot every 60 seconds by default, asks Codex CLI to summarize each image, updates an aggregate activity summary, and prints run status in the terminal. The default run continues until stopped with Ctrl-C; `--once` and `--count N` provide bounded runs.
 
-A human creates a new project from the template, then asks Codex to use the repo-local `project-bootstrap` skill. The skill inspects the clone, gathers product, roadmap, design, architecture, toolchain, validation, and repository-operation details, and confirms the setup scope before editing. It then replaces generic template guidance with project-specific control-document truth, installs the approved setup dependencies, and ends by writing an ordered ExecPlan for the first implementation or setup slice.
+### CLI Validation
 
-### Visual Evidence Capture On Windows/WSL
-
-A contributor working on Windows 11 with WSL can run `scripts/win-screenshot [output.png]` from any clone to capture the complete host desktop as a PNG. This supports desktop-level bug reports, tool validation, and cases where browser-only screenshots do not show enough surrounding context.
+A contributor can run `tests/monitor_cli_test.sh` to verify the core loop without live Codex usage. A live Windows 11 WSL smoke test uses `bash src/monitor.sh --once` after `codex login`.
 
 ## 5. Product Constraints and Known Limits
 
-Document the important current limits that shape user expectations or contributor decisions.
+Monitor is a local internal prototype, not a production monitoring product.
 
-Examples:
-- only supports internal users
-- only works on desktop
-- requires a specific third-party service
-- does not yet support collaboration, offline use, or mobile layouts
-- assumes a small dataset or low request volume
+The first implementation is scoped to Windows 11 with Ubuntu WSL. Native Linux, macOS, browser-only capture, and remote desktop capture are not current targets.
 
-These are not implementation details for their own sake; include them only when they materially define the current product behavior or scope.
+Screenshots can contain highly sensitive information. Run artifacts belong under `.monitor/`, which is ignored by git. The first version does not include automatic redaction.
 
-Current Codex model defaults apply only to Codex environments that load trusted project-scoped `.codex/config.toml` files. They do not create an application runtime, API integration, model router, or test harness.
+The first version avoids direct OpenAI API usage. Codex CLI analysis still sends screenshots to OpenAI through the user's Codex session and is governed by Codex plan limits, credits, and data controls.
 
-The project bootstrap skill prepares a repository for implementation, but it does not implement the product itself. It may install approved tooling and update setup configuration, but user-visible product behavior should be built later from the ExecPlan it creates.
-
-The desktop screenshot helper is intentionally scoped to Windows 11 with WSL and requires `powershell.exe` and `wslpath` on PATH. It is not a cross-platform Linux, macOS, browser, or mobile screenshot tool.
+There is no background daemon, service manager, cron integration, web UI, CI/CD, packaging, release process, or multi-user support yet.
 
 ## 6. Non-Goals
 
-State what this product is intentionally not trying to do right now.
+Monitor is not a spyware or employee surveillance system.
 
-This section helps contributors avoid quietly expanding scope. Non-goals can be temporary, but they should be stated clearly enough that a new contributor can tell when a proposed change would alter the product definition.
+Monitor is not trying to infer private intent beyond visible desktop activity summaries.
+
+Monitor is not implementing direct OpenAI API calls in the first version.
+
+Monitor is not yet a cross-platform screenshot system, web dashboard, analytics service, or team collaboration product.
 
 ## 7. Relationship To Other Control Documents
 
-Use this file together with the other root documents:
-
-- `README.md` explains what the repository is, how to run it, and how to contribute.
-- `ROADMAP.md` explains the intended future direction, planned capabilities, and strategic priorities.
-- `CODESTYLE.md` explains source formatting, naming, TypeScript annotation expectations, documentation style, and strict commenting standards.
-- `DESIGN.md` explains how the product should look and feel.
-- `ARCHITECTURE.md` explains how the system is structured internally.
-- `PLANS.md` explains how substantial changes should be planned and executed.
-- `AGENTS.md` explains repository-specific instructions for coding agents.
-
-`PRODUCT.md` should describe current reality. `ROADMAP.md` may intentionally describe future intent that does not exist yet. When another document disagrees with this file about present-day product behavior, resolve the mismatch in the same change.
+- `README.md` explains setup, dependencies, validation, and the Codex CLI billing distinction.
+- `ROADMAP.md` captures intended future direction.
+- `ARCHITECTURE.md` explains the planned CLI structure and boundaries.
+- `CODESTYLE.md` defines source and documentation conventions.
+- `DESIGN.md` defines terminal UX expectations and future visual-review rules.
+- `PLANS.md` defines the ExecPlan format.
+- `AGENTS.md` defines repository-specific agent instructions.
 
 ## 8. Open Questions
 
-Track durable product questions that are important enough to stay visible but are not yet settled.
-
-- [Question]
-- [Question]
+- Should a later version support a fully local OCR or local vision-model analyzer to avoid OpenAI services entirely?
+- Should Monitor eventually delete screenshots after summarization, or is retaining PNGs necessary for auditability?
+- What level of redaction is acceptable before screenshots are analyzed or stored?
