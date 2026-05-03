@@ -1,2 +1,7 @@
 # Installed package dependencies are local build artifacts.
 node_modules/
+
+# Local Monitor configuration and generated run artifacts can contain secrets,
+# screenshots, and sensitive activity summaries.
+.env
+.monitor/

@@ -1,106 +1,79 @@
-# Product Roadmap: [Project Name]
+# Product Roadmap: Monitor
 
-Use this document as the durable source of truth for where the product is intended to go. Its purpose is to answer, at any given moment, "what future state are we aiming toward, and which product directions matter most?"
-
-This file is for durable product direction. Update it when the repository's long-lived product vision, intended audience, strategic priorities, planned capabilities, sequencing assumptions, or explicit non-priorities change in a meaningful way.
-
-This file is not a ticket backlog, sprint board, or implementation spec. Keep it focused on medium- and long-lived direction rather than day-to-day execution. Concrete implementation work should still be described in ExecPlans and code changes.
+This file describes where Monitor is intended to go. Keep it focused on durable product direction rather than day-to-day implementation status.
 
 ## 1. Product Vision
 
-Describe the intended future of the product in a few paragraphs.
+Monitor is intended to become a lightweight personal activity-reconstruction tool for a developer working inside Windows 11 and WSL. In its mature prototype form, it should answer "what was I doing during this period?" by combining periodic desktop screenshots, per-screenshot summaries, and an aggregate timeline.
 
-Cover:
-- who the product is ultimately for
-- what core job it should help them do
-- what makes the product worth choosing
-- what kind of product it is trying to become over time
-
-Example starter:
-
-"[Project Name] is intended to become [type of product] for [user]. In its mature form, it helps them [core job] with emphasis on [key differentiators]."
+The product should stay local-first in its storage and small in its operating model. The first version uses Codex CLI for image analysis to avoid direct OpenAI Platform API setup. Later versions may add local analysis backends, richer review tools, or a browser UI if the text-file workflow proves useful.
 
 ## 2. Intended Users and End State
 
-Describe the users or operators the product is meant to serve as it matures.
+The primary intended user is a single technical user who wants an automatic work journal without manually writing one. Success means they can run Monitor for a session, stop it, and inspect a plain-text timeline that accurately summarizes their visible desktop activity.
 
-For each one, explain:
-- who they are
-- what their larger objective is
-- what success would look like for them in the intended end state
-
-It is acceptable for this section to be broader than `PRODUCT.md`, because this file is about where the product is going rather than what it supports today.
+Future contributors should be able to extend capture, analysis, and reporting without breaking privacy assumptions or mixing sensitive artifacts into version control.
 
 ## 3. Strategic Principles
 
-State the durable product principles that should guide prioritization and tradeoffs.
+Prefer a simple foreground CLI before background automation.
 
-Examples:
-- prefer fast individual workflows over deep customization
-- optimize for internal operators before self-serve external users
-- make collaboration a later concern, not an initial one
-- keep the product understandable by first-time users within minutes
+Prefer plain text files and predictable folders before databases.
 
-These should be stable enough that they meaningfully guide future plans.
+Prefer explicit local artifact storage under `.monitor/` and keep those artifacts out of git.
 
-Template-derived projects should treat UI quality as a product standard, not a
-cosmetic afterthought. When an ExecPlan affects UI or frontend presentation,
-the final review should apply the professional UI/UX pass in `DESIGN.md` so
-new surfaces are usable, responsive, accessible in visible interaction states,
-and polished enough for a product-quality handoff.
+Avoid direct OpenAI API billing in the first version. Use Codex CLI as the default analyzer while documenting that Codex still consumes plan usage or credits.
+
+Treat screenshots as sensitive data. Do not add sync, sharing, or remote storage without an explicit product decision.
 
 ## 4. Current Phase
 
-Describe the current phase of the roadmap in plain language.
-
-Examples:
-- proving the core workflow
-- hardening an internal tool
-- expanding from single-user to team workflows
-- preparing for external beta
-
-This section should explain what the present phase is trying to achieve, not merely list tasks.
+Monitor is in first prototype validation. The repository has a runnable foreground CLI and fake-command tests. The next phase is proving live Codex analysis during real work sessions and deciding whether privacy, cost, or usage limits require a local analyzer.
 
 ## 5. Near-Term Priorities
 
-Describe the major capabilities or product improvements that should happen next.
+The first priority is hardening the bounded CLI that captures screenshots, runs Codex CLI analysis, writes per-shot summaries, updates an aggregate activity summary, and prints useful terminal status.
 
-For each priority, state:
-- what outcome it is meant to unlock
-- why it matters now
-- what kinds of work are likely to follow from it
+The second priority is improving local validation and live smoke evidence. The implementation already uses fake screenshot and fake analyzer commands in tests so most behavior can be verified without a live desktop capture or Codex session.
 
-Keep this at roadmap level. Do not turn it into a checklist of implementation tickets.
+The third priority is safe artifact handling. `.monitor/` must remain ignored by git, and the CLI should make output paths obvious so users know where sensitive screenshots and summaries are stored.
 
 ## 6. Later Opportunities
 
-Describe important opportunities that are plausible or desirable, but not immediate priorities.
+Add a fully local analyzer option using OCR or a local vision model.
 
-This section helps contributors distinguish "important later" from "important now."
+Add retention modes such as text-only, delete-after-analysis, or explicit run cleanup.
+
+Add a simple terminal report command for summarizing a completed run.
+
+Add a browser or Electron UI only after the CLI data model and workflow are useful.
+
+Add scheduling, pause/resume, and background process management after the foreground loop is reliable.
 
 ## 7. Explicit Non-Priorities
 
-State which ideas, user segments, or capabilities are intentionally not being prioritized in the current roadmap window.
+No direct OpenAI Platform API integration in the first implementation.
 
-This section exists to prevent accidental scope drift. If a proposal would change one of these non-priorities, that should be treated as a roadmap change, not a routine implementation detail.
+No web frontend, Electron app, or hosted service in the first implementation.
+
+No multi-user, team monitoring, remote sync, or cloud storage.
+
+No stealth capture or hidden background monitoring.
+
+No packaging or release process until the prototype workflow is proven locally.
 
 ## 8. Relationship To Other Control Documents
 
-Use this file together with the other root documents:
+`PRODUCT.md` describes what Monitor currently does. This roadmap can describe planned behavior that does not exist yet.
 
-- `README.md` explains what the repository is, how to run it, and how to contribute.
-- `PRODUCT.md` explains what the product currently does today.
-- `CODESTYLE.md` explains source formatting, naming, TypeScript annotation expectations, documentation style, and strict commenting standards.
-- `DESIGN.md` explains how the product should look and feel.
-- `ARCHITECTURE.md` explains how the system is structured internally.
-- `PLANS.md` explains how substantial changes should be planned and executed.
-- `AGENTS.md` explains repository-specific instructions for coding agents.
+`ARCHITECTURE.md` explains the intended code layout and boundaries for the first implementation.
 
-`ROADMAP.md` may intentionally describe capabilities that do not yet exist. `PRODUCT.md` should only describe capabilities that exist now. When these files differ, treat `ROADMAP.md` as future intent and `PRODUCT.md` as current reality.
+`DESIGN.md` defines the terminal UX expectations now and future UI expectations if a rendered interface is added.
+
+`plans/00-first-monitor-cli.md` contains the executable implementation plan for the first runnable slice.
 
 ## 9. Open Questions
 
-Track durable product-direction questions that are important enough to stay visible but are not yet settled.
-
-- [Question]
-- [Question]
+- Which local analyzer should be evaluated first if Codex usage limits or privacy concerns make Codex CLI unsuitable?
+- Should future summaries include time-bucket labels such as "coding", "research", "communication", and "idle"?
+- Should Monitor expose an explicit consent banner or warning before every run because screenshots can capture private data?

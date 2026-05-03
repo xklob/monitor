@@ -1,207 +1,88 @@
-# Design System: [Project Name]
+# Design System: Monitor
 
-Use this file as the visual source of truth for the project. Describe the design in natural language first, then back up that language with exact values where precision matters. Prefer semantic descriptions such as "deep muted teal for primary actions" over raw token dumps such as "blue-700".
-
-If the product evolves, update this document when the visual language changes in a durable way. Do not try to catalog every one-off screen detail.
+Monitor currently has no browser or graphical interface. Its user experience is a terminal command that prints status while it records screenshots and summaries. This document defines that terminal UX now and the standards for any future rendered interface.
 
 ## 1. Visual Theme & Atmosphere
 
-Summarize the product's visual personality in a few paragraphs.
+Monitor should feel quiet, utilitarian, and transparent. The user should immediately understand whether monitoring is running, how often screenshots are being captured, where artifacts are being saved, and what the current summary says.
 
-Cover the following:
-- The overall mood and tone.
-- Whether the interface should feel dense, airy, editorial, playful, utilitarian, luxurious, technical, calm, etc.
-- What should stand out first when a user lands on the product.
-- What the interface should never feel like.
+The interface should never feel stealthy, decorative, or ambiguous about sensitive screenshot capture. If a future UI is added, it should be work-focused and dense enough for reviewing timelines without becoming visually noisy.
 
-Prompting questions:
-- What should a first-time user feel within five seconds?
-- Is the product image-first, data-first, form-first, or workflow-first?
-- Does the design rely on restraint, bold contrast, ornament, or motion?
+## 2. Terminal Output Rules
 
-## 2. Color Palette & Roles
+The CLI should render a concise live dashboard while a run is active. When stdout is an interactive terminal, it may use ANSI color, bold labels, and screen refreshes. When stdout is redirected, when `TERM=dumb`, or when `NO_COLOR` is set, output should degrade to readable plain text blocks.
 
-List colors by descriptive name, exact value, and functional role.
+The dashboard should include:
 
-### Foundation
-- **[Color name]** (`#HEX`) - Primary page background. Use for ...
-- **[Color name]** (`#HEX`) - Secondary surface. Use for ...
+- screenshot count
+- bounded progress such as `1/10`
+- unbounded progress such as `1/∞`
+- percentage complete, using `∞%` for unbounded runs
+- a stable progress bar
+- capture interval
+- time to the next screenshot
+- estimated time to completion, using `∞` for unbounded runs
+- analyzer name, initially `codex`
+- output directory
+- latest screenshot path
+- latest per-screenshot analysis path
+- latest per-screenshot analysis excerpt
+- current run-level summary excerpt
+- any analyzer or capture error for the latest cycle
 
-### Accent & Interactive
-- **[Color name]** (`#HEX`) - Primary action color. Use for ...
-- **[Color name]** (`#HEX`) - Secondary action or selected state. Use for ...
+The dashboard should avoid dumping every full analysis into the terminal. Show short excerpts for the latest analysis and current summary, and keep the full Markdown artifacts in the run directory.
 
-### Typography & Structure
-- **[Color name]** (`#HEX`) - Primary text color. Use for ...
-- **[Color name]** (`#HEX`) - Secondary text color. Use for ...
-- **[Color name]** (`#HEX`) - Borders, dividers, and subtle structure. Use for ...
+## 3. Text File Output Rules
 
-### Functional States
-- **[Color name]** (`#HEX`) - Success states.
-- **[Color name]** (`#HEX`) - Warning states.
-- **[Color name]** (`#HEX`) - Error states.
-- **[Color name]** (`#HEX`) - Informational states.
+Run artifacts should be easy to inspect with ordinary terminal tools.
 
-Guidance:
-- Name colors by character and job, not only hue.
-- Explain where each color belongs and where it should not be used.
-- If gradients are part of the system, describe their direction, intensity, and purpose.
+Per-screenshot summaries should be timestamped and concise. `current-summary.md` should read like the best current narrative of the run so far. The aggregate `activity-summary.md` should remain a deterministic rollup and brief timeline, not a raw log dump.
 
-## 3. Typography Rules
+`index.tsv` should be machine-readable enough for later scripts while still understandable in a text editor.
 
-Document the typography system in terms a designer or prompting agent can reuse.
+## 4. Interaction Principles
 
-Include:
-- Primary font family and any secondary or monospace families.
-- Tone of the typeface choices.
-- Weight and size rules for display text, headings, body text, labels, captions, and buttons.
-- Letter-spacing, line-height, and casing conventions.
-- Any constraints, such as "never use all caps for body copy" or "numbers should align cleanly in tables".
+The default run is foreground and can be stopped with Ctrl-C.
 
-Template:
-- **Primary font family:** [Name]
-- **Secondary font family:** [Name or "None"]
-- **Display text:** [Weight, size range, spacing, intended use]
-- **Headings:** [Weight, size range, spacing, intended use]
-- **Body text:** [Weight, size, line-height, intended use]
-- **Labels / metadata:** [Weight, size, casing, intended use]
-- **Monospace / data text:** [If applicable]
+The first test command should be safe and bounded: `bash src/monitor.sh --once`.
 
-## 4. Component Stylings
+The CLI should make sensitive output paths obvious. It should not hide where screenshots are stored.
 
-Describe recurring component patterns in human-readable, reusable terms.
+Error states should be explicit. If Codex analysis fails, the terminal should say that the screenshot was saved and an error summary was recorded.
 
-### Buttons
-- Shape:
-- Primary style:
-- Secondary style:
-- Hover and pressed behavior:
-- Focus treatment:
-- Disabled treatment:
+## 5. Future UI Guidance
 
-### Cards / Containers
-- Corner treatment:
-- Background treatment:
-- Border and shadow strategy:
-- Internal padding:
-- When cards should feel flat vs. elevated:
+If Monitor later adds a browser or Electron UI, prefer a restrained dashboard-like interface:
 
-### Inputs / Forms
-- Input field background and border style:
-- Label and helper text treatment:
-- Validation state treatment:
-- Touch target and spacing expectations:
+- neutral page background
+- high-contrast readable text
+- clear timestamp hierarchy
+- compact timeline rows
+- visible controls for retention, deletion, and analyzer choice
+- no ornamental gradients, bokeh, or marketing-style hero sections
 
-### Navigation
-- Top-level navigation pattern:
-- Active state treatment:
-- Mobile navigation behavior:
+Cards should be used only for repeated run or timeline items, not as nested page sections. Responsive layouts must keep timestamps, summaries, and controls readable on desktop and mobile.
 
-### Data Display or Domain-Specific Components
+## 6. Professional UI/UX Review Pass
 
-Add project-specific sections for the components that actually matter in this product, for example:
-- Tables
-- Charts
-- Editors
-- Sidebars
-- Media galleries
-- Search results
-- Pricing cards
-- Timelines
+Any future ExecPlan that creates, changes, or can indirectly affect a browser UI, Electron UI, rendered documentation surface, empty/loading/error state, layout, copy, navigation, or frontend data presentation must include a final UI/UX review pass before the work is called complete.
 
-For each one, describe:
-- Its job in the interface.
-- Its visual hierarchy.
-- Its default and interactive states.
-- Any rules that should stay stable across screens.
+The review must inspect screenshots or recordings captured after implementation and compare them to before evidence when an existing surface changed. Cover desktop and mobile viewports, plus tablet or narrow-desktop widths when layout behavior changes at intermediate sizes.
 
-## 5. Layout Principles
+Look for unclear primary actions, cramped spacing, text overflow, clipped controls, inaccessible contrast, missing focus states, undersized touch targets, confusing empty/loading/error states, inconsistent styling, layout breakage, and unnecessary workflow friction. Make in-scope corrections immediately or document deferred issues in the ExecPlan.
 
-Explain the layout system at a high level.
+For Monitor's current CLI-only bootstrap, browser visual evidence is not applicable. Validation is structural and terminal-focused.
 
-Cover:
-- Maximum content widths.
-- Grid strategy.
-- Spacing scale or base unit.
-- Section-to-section rhythm.
-- Mobile, tablet, and desktop behavior.
-- How the design handles empty space.
-- How visual emphasis should be distributed across a screen.
+## 7. Prompting Notes
 
-Template prompts:
-- What is the default page frame and padding?
-- How many columns does the layout typically use?
-- What collapses or stacks first on smaller screens?
-- Should pages feel centered, edge-to-edge, dashboard-like, editorial, or app-like?
+Useful phrases for future UI work:
 
-## 6. Motion & Interaction Notes
+- "quiet local activity timeline"
+- "plain, privacy-aware monitoring controls"
+- "dense but readable terminal-derived run summaries"
 
-Document only the motion and feedback patterns that are part of the design language.
+Avoid:
 
-Include:
-- Transition style and duration ranges.
-- Whether motion should feel crisp, soft, playful, or restrained.
-- Loading, skeleton, and empty-state behavior.
-- Rules for hover, focus, drag, selection, expansion, and page transitions.
-
-If motion is intentionally minimal, say that explicitly.
-
-## 7. Professional UI/UX Review Pass
-
-Any ExecPlan that creates, changes, or can indirectly affect a browser UI,
-Electron UI, rendered documentation surface, empty/loading/error state, layout,
-copy, navigation, or frontend data presentation must include a final UI/UX
-review pass before the work is called complete. This pass is not a casual visual
-check. Judge the result against UX-professional-grade standards: the interface
-should look intentional, support the user's real workflow, communicate hierarchy
-clearly, behave predictably across states, and avoid rough edges that a product
-designer or frontend lead would send back for revision.
-
-The review must inspect screenshots or recordings captured after
-implementation, and it should compare them to before evidence when the ExecPlan
-changed an existing surface. Cover desktop and mobile viewports, plus tablet or
-narrow-desktop widths when layout behavior changes at intermediate sizes. Look
-for interaction and presentation issues including:
-
-- unclear primary actions or weak visual hierarchy
-- cramped, drifting, or inconsistent spacing
-- text overflow, clipped controls, awkward wrapping, or illegible type
-- inaccessible contrast, missing focus states, undersized touch targets, or
-  keyboard-hostile flows
-- confusing empty, loading, disabled, validation, and error states
-- inconsistent component styling, icon use, copy tone, or affordances
-- layout breakage at responsive boundaries
-- unnecessary friction in the main workflow, including extra clicks, unclear
-  recovery paths, or state changes that surprise the user
-
-Make in-scope corrections immediately. If a remaining issue needs a product,
-design, or technical decision outside the current ExecPlan, document it in the
-ExecPlan's `Outcomes & Retrospective` section with the evidence path and the
-reason it was deferred. If no runnable visual target exists, state that the
-professional UI/UX pass is not applicable and explain what validation replaced
-it.
-
-## 8. Prompting Notes
-
-Capture short phrases that future contributors can reuse when asking an AI tool to extend the interface.
-
-### Reusable Descriptions
-- "[Short phrase that captures the atmosphere]"
-- "[Short phrase that captures the button style]"
-- "[Short phrase that captures the spacing approach]"
-
-### Good Prompt Patterns
-- "Create a [screen/component] that matches the existing [atmosphere] and uses [primary color name] for primary actions."
-- "Keep the layout [descriptor] with [spacing descriptor] and [component descriptor]."
-
-### Anti-Patterns
-- Avoid:
-- Avoid:
-- Avoid:
-
-## 9. Open Questions
-
-Track unresolved design decisions that are stable enough to deserve visibility but not yet settled.
-
-- [Question]
-- [Question]
+- stealth-monitoring language
+- decorative dashboard visuals that distract from sensitive data review
+- implying screenshots are redacted or private from OpenAI services unless a real redaction or local-only analyzer exists
