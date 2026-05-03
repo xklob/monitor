@@ -30,11 +30,11 @@ The near-term contributor is a human or coding agent extending the first CLI. Th
 
 ### Monitor CLI
 
-`Core`: `src/monitor.sh` is a foreground Bash CLI. It loads `.env` settings, parses flags, creates a human-readable timestamped run directory, captures screenshots, invokes Codex CLI image analysis, writes per-screenshot summaries with human-readable datetime filenames, updates `current-summary.md` with a second Codex text pass after each successful screenshot, updates `activity-summary.md`, appends `index.tsv`, and prints a live terminal dashboard.
+`Core`: `src/monitor.sh` is a foreground Bash CLI. It loads `.env` settings, parses flags, creates a human-readable timestamped run directory, captures screenshots, invokes Codex CLI image analysis with a detailed evidence-gathering prompt, writes per-screenshot summaries with human-readable datetime filenames, updates `current-summary.md` with a second detailed Codex text pass after each successful screenshot, updates `activity-summary.md`, appends `index.tsv`, prints a live terminal dashboard, and prints the complete final `current-summary.md` after a bounded invocation finishes. Capture failures, analyzer failures, and current-summary failures are recorded as local run artifacts instead of silently disappearing.
 
 ### Codex CLI Analyzer
 
-`Core`: Monitor invokes Codex CLI with screenshot image input, then invokes Codex CLI again with text input to maintain the run-level current summary. This avoids direct OpenAI Platform API calls and avoids requiring an `OPENAI_API_KEY`, but it still uses Codex plan capacity or credits.
+`Core`: Monitor invokes Codex CLI with screenshot image input, then invokes Codex CLI again with text input to maintain the run-level current summary. The prompts are sent over stdin and ask for detailed Markdown while avoiding reproduction of visible secret-like values. This avoids direct OpenAI Platform API calls and avoids requiring an `OPENAI_API_KEY`, but it still uses Codex plan capacity or credits.
 
 ### Fake-Command Test Harness
 
@@ -52,7 +52,7 @@ A WSL user can run `scripts/win-screenshot [output.png]` to capture the Windows 
 
 ### Monitoring Run
 
-The main workflow starts with `bash src/monitor.sh`. The CLI captures a screenshot every 60 seconds by default, asks Codex CLI to summarize each image, asks Codex CLI to refresh the run-level current summary after successful image analysis, updates deterministic rollup files, and prints a polished terminal dashboard. The dashboard shows bounded progress as `x/y`, unbounded progress as `x/∞`, percentage complete, time to the next screenshot, estimated time to completion, output paths, the latest analysis excerpt, and the current summary excerpt. The default run continues until stopped with Ctrl-C; `--once` and `--count N` provide bounded runs.
+The main workflow starts with `bash src/monitor.sh`. The CLI captures a screenshot every 60 seconds by default, asks Codex CLI to summarize each image in detail, asks Codex CLI to refresh the run-level current summary after successful image analysis, updates deterministic rollup files, and prints a polished terminal dashboard. The dashboard shows bounded progress as `x/y`, unbounded progress as `x/∞`, percentage complete, time to the next screenshot, estimated time to completion, output paths, the latest analysis excerpt, and the current summary excerpt. `activity-summary.md` keeps a fuller deterministic detail section for the latest screenshot and current summary. The default run continues until stopped with Ctrl-C; `--once` and `--count N` provide bounded runs. After a bounded run finishes, the terminal prints the complete final detailed `current-summary.md` so the user can read the run narrative without opening a file. Capture failures in count-based runs produce `capture_failed` index rows and failure summaries so the run record explains why analysis did not happen.
 
 ### CLI Validation
 
@@ -66,7 +66,7 @@ The first implementation is scoped to Windows 11 with Ubuntu WSL. Native Linux, 
 
 Screenshots can contain highly sensitive information. Run artifacts belong under `.monitor/`, which is ignored by git. The first version does not include automatic redaction.
 
-The first version avoids direct OpenAI API usage. Codex CLI analysis still sends screenshots to OpenAI through the user's Codex session and is governed by Codex plan limits, credits, and data controls.
+The first version avoids direct OpenAI API usage. Codex CLI analysis still sends screenshots and generated summaries to OpenAI through the user's Codex session and is governed by Codex plan limits, credits, and data controls. More detailed summaries make the local Markdown artifacts more sensitive, so `.monitor/` must remain ignored and local.
 
 There is no background daemon, service manager, cron integration, web UI, CI/CD, packaging, release process, or multi-user support yet.
 

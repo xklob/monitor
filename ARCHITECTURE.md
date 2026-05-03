@@ -21,9 +21,9 @@ The codebase keeps capture, analysis, storage, and reporting as separate functio
 
 ## Main Flows
 
-The monitoring flow starts when a user runs `bash src/monitor.sh`. The script loads `.env` if present, applies shell environment values and CLI flags, creates a human-readable timestamped run directory, and enters a foreground loop. Each iteration calls `scripts/win-screenshot`, sends the resulting PNG to `codex exec --image`, writes a per-screenshot summary using the same human-readable datetime base name as the screenshot, runs a second text-only `codex exec` call to refresh `current-summary.md` after successful image analysis, updates the aggregate `activity-summary.md`, appends an `index.tsv` row, renders the dashboard, and sleeps until the next interval.
+The monitoring flow starts when a user runs `bash src/monitor.sh`. The script loads `.env` if present, applies shell environment values and CLI flags, creates a human-readable timestamped run directory, and enters a foreground loop. Each iteration calls `scripts/win-screenshot`, sends the resulting PNG to `codex exec --image`, writes a detailed per-screenshot summary using the same human-readable datetime base name as the screenshot, runs a second text-only `codex exec` call to refresh `current-summary.md` after successful image analysis, updates the aggregate `activity-summary.md`, appends an `index.tsv` row, renders the dashboard, and sleeps until the next interval. Both Codex prompts are piped over stdin with `-` instead of passed as long command-line arguments. When a bounded invocation finishes, the script renders the final complete dashboard and then prints the full `current-summary.md` once for terminal scrollback.
 
-The test flow avoids real desktop capture and real Codex usage. Tests provide fake commands that write known outputs, then verify that the CLI creates the expected files and continues after analyzer failures.
+The test flow avoids real desktop capture and real Codex usage. Tests provide fake commands that write known outputs, then verify that the CLI creates the expected files, sends detailed prompts over stdin, and continues after capture and analyzer failures.
 
 ## Architectural Invariants
 
@@ -53,7 +53,7 @@ Screenshots can contain passwords, messages, documents, and personal information
 
 ### Error Handling
 
-The first CLI should fail fast for missing required commands or invalid configuration. During a run, analyzer failures should be recorded and the loop should continue, because one failed screenshot should not destroy the rest of the session record.
+The first CLI should fail fast for missing required commands or invalid configuration. During a run, capture failures, analyzer failures, and current-summary failures should be recorded and the loop should continue for count-based or unbounded runs, because one failed cycle should not destroy the rest of the session record.
 
 ### Configuration
 

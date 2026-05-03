@@ -32,11 +32,13 @@ The dashboard should include:
 
 The dashboard should avoid dumping every full analysis into the terminal. Show short excerpts for the latest analysis and current summary, and keep the full Markdown artifacts in the run directory.
 
+After a bounded invocation finishes, the CLI should print the complete final detailed `current-summary.md` once. That final print is separate from the live dashboard, so the running view stays compact while the completed run still leaves a readable narrative in terminal scrollback.
+
 ## 3. Text File Output Rules
 
 Run artifacts should be easy to inspect with ordinary terminal tools.
 
-Per-screenshot summaries should be timestamped and concise. `current-summary.md` should read like the best current narrative of the run so far. The aggregate `activity-summary.md` should remain a deterministic rollup and brief timeline, not a raw log dump.
+Per-screenshot summaries should be timestamped and detailed enough to reconstruct the visible desktop state without reopening the screenshot. `current-summary.md` should read like the best current narrative of the run so far and preserve concrete visible details across screenshots. The aggregate `activity-summary.md` should remain a deterministic rollup and timeline, but it should include fuller latest-summary and current-summary detail than the live dashboard. It should not become a raw log dump.
 
 `index.tsv` should be machine-readable enough for later scripts while still understandable in a text editor.
 
@@ -48,7 +50,7 @@ The first test command should be safe and bounded: `bash src/monitor.sh --once`.
 
 The CLI should make sensitive output paths obvious. It should not hide where screenshots are stored.
 
-Error states should be explicit. If Codex analysis fails, the terminal should say that the screenshot was saved and an error summary was recorded.
+Error states should be explicit. If screenshot capture fails, the terminal and run artifacts should show that no usable screenshot was produced. If Codex analysis fails, the terminal should say that the screenshot was saved and an error summary was recorded.
 
 ## 5. Future UI Guidance
 

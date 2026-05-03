@@ -207,6 +207,7 @@ validate_commands() {
   require_command "mkdir" "mkdir"
   require_command "mktemp" "mktemp"
   require_command "mv" "mv"
+  require_command "cat" "cat"
   require_command "$sleep_command" "sleep command"
   require_command "$capture_command" "capture command"
   require_command "$codex_command" "Codex analyzer command"
@@ -252,6 +253,8 @@ summary_excerpt() {
     printf '%s\n' "$line"
     line_count=$((line_count + 1))
   done < "$summary_file"
+
+  return 0
 }
 
 # Format a duration in seconds for compact terminal display.
@@ -383,7 +386,7 @@ status_color() {
 
   case "$status" in
     analysis_succeeded|summary_updated|complete) printf '%s\n' "$color_green" ;;
-    analysis_failed|summary_failed|error) printf '%s\n' "$color_red" ;;
+    analysis_failed|capture_failed|summary_failed|error) printf '%s\n' "$color_red" ;;
     waiting|capturing|analyzing|summarizing|starting) printf '%s\n' "$color_blue" ;;
     *) printf '%s\n' "$color_yellow" ;;
   esac
@@ -458,6 +461,19 @@ render_dashboard() {
   fi
 }
 
+# Print the complete final run narrative after a bounded invocation finishes.
+print_final_detailed_summary() {
+  printf '\n%bFinal Detailed Summary%b\n' "$color_bold" "$color_reset"
+  printf 'Source: %s\n\n' "$current_summary_file"
+
+  if [[ -f "$current_summary_file" ]]; then
+    cat "$current_summary_file"
+    printf '\n'
+  else
+    printf '%s\n' "No current summary was written."
+  fi
+}
+
 # Extract a one-line analyzer failure message for summaries and index rows.
 first_log_line() {
   local log_file=$1
@@ -511,6 +527,33 @@ Failure: $message
 FAILURE
 }
 
+# Write a Markdown per-screenshot summary when capture fails before analysis.
+write_capture_failure_summary() {
+  local summary_path=$1
+  local screenshot_path=$2
+  local message=$3
+
+  cat > "$summary_path" <<FAILURE
+# Screenshot Summary
+
+Screenshot capture failed before analysis, so no visible desktop activity could be summarized for this cycle.
+
+# Visible Activity
+
+No activity summary is available because Monitor could not save a usable screenshot.
+
+# Notable Changes
+
+No changes were inferred.
+
+# Uncertainty
+
+Monitor intended to save the screenshot at \`$screenshot_path\`, but the capture command did not produce a usable image.
+
+Failure: $message
+FAILURE
+}
+
 # Rewrite the deterministic run rollup from counters, excerpts, and index rows.
 write_activity_summary() {
   local latest_summary_path=$1
@@ -531,16 +574,16 @@ write_activity_summary() {
     printf '%s\n\n' "- Latest status: $latest_status"
     printf '%s\n\n' "- Current summary status: $current_summary_status"
 
-    printf '## Latest Summary Excerpt\n\n'
+    printf '## Latest Summary Detail\n\n'
     if [[ -f "$latest_summary_path" ]]; then
-      summary_excerpt "$latest_summary_path" 8
+      summary_excerpt "$latest_summary_path" 80
     else
       printf 'No summary file exists yet.\n'
     fi
 
-    printf '\n## Current Summary Excerpt\n\n'
+    printf '\n## Current Summary Detail\n\n'
     if [[ -f "$current_summary_file" ]]; then
-      summary_excerpt "$current_summary_file" 10
+      summary_excerpt "$current_summary_file" 120
     else
       printf 'No current summary exists yet.\n'
     fi
@@ -563,15 +606,39 @@ codex_prompt() {
   cat <<'PROMPT'
 Summarize this desktop screenshot for a private local activity journal.
 
-Use concise Markdown with exactly these headings:
+Write a detailed, evidence-dense Markdown record, not a terse caption. When the
+image contains enough visible information, aim for roughly 600 to 1000 words.
+Use exactly these top-level headings, in this order:
 # Screenshot Summary
 # Visible Activity
 # Notable Changes
 # Uncertainty
 
-Only describe visible evidence in the screenshot. Do not infer private intent,
-identity, credentials, or facts that are not visible. If the image is ambiguous,
-say what is uncertain.
+Under "# Screenshot Summary", explain the overall desktop state in several
+paragraphs. Name visible applications, windows, documents, files, browser tabs,
+terminal panes, editors, dialogs, notifications, and taskbar/system-tray state
+when they can be read. Include enough concrete detail that a future reader can
+reconstruct the situation without opening the screenshot.
+
+Under "# Visible Activity", use specific bullets grouped by visible area or
+application. Capture visible task context, active files, commands, errors,
+URLs/domains, timestamps, selected controls, cursor/focus state, and meaningful
+on-screen text. Quote only short visible snippets that are useful for context.
+If credential-like, token-like, financial, medical, or other sensitive text is
+visible, say that sensitive text appears without reproducing the secret value.
+
+Under "# Notable Changes", describe state that would matter when comparing this
+screenshot with the next one: new errors, progress indicators, selected items,
+open work surfaces, pending dialogs, or apparent blockers. If there is no prior
+screenshot available, say that direct comparison is unavailable and focus on
+notable visible state.
+
+Under "# Uncertainty", list anything ambiguous, cropped, too small to read,
+hidden behind another window, or inferred only weakly from visible evidence.
+
+Only describe visible evidence. Do not infer private intent, identity,
+credentials, or facts that are not visible. Do not claim a task is complete
+unless the screenshot shows that result. Return only the Markdown summary.
 PROMPT
 }
 
@@ -586,15 +653,37 @@ current_summary_prompt() {
   cat <<PROMPT
 Update the running activity summary for a private local activity journal.
 
-Use concise Markdown with exactly these headings:
+Write a detailed running narrative, not a terse recap. Preserve concrete details
+from earlier screenshots while incorporating the latest screenshot analysis.
+When there is enough evidence, aim for roughly 700 to 1200 words. Use exactly
+these top-level headings, in this order:
 # Current Summary
 # Recent Activity
 # Trend
 # Uncertainty
 
-Preserve useful continuity from the previous current summary, incorporate the
-latest screenshot analysis, and avoid inventing private intent or facts that are
-not visible. Return only the Markdown summary.
+Under "# Current Summary", describe the best current understanding of the work
+session from visible evidence only. Keep important application names, active
+files, visible commands, browser or document context, errors, progress
+indicators, and unresolved blockers. Do not compress away specifics that would
+help reconstruct the session later.
+
+Under "# Recent Activity", summarize what the latest screenshot adds or changes.
+Call out new visible work surfaces, changed terminal/editor/browser state, new
+messages or errors, and whether the latest evidence confirms, contradicts, or
+adds nuance to the previous summary.
+
+Under "# Trend", describe the visible direction of the session across time:
+repeated work areas, likely active project context, recurring blockers, progress
+signals, and shifts between applications. Use cautious language when the trend
+is weak.
+
+Under "# Uncertainty", list details that remain ambiguous, unreadable, cropped,
+or based on weak visual evidence. If sensitive text appears in the summaries,
+avoid reproducing secret values.
+
+Avoid inventing private intent, identity, credentials, or facts that are not
+visible in the screenshot summaries. Return only the Markdown summary.
 
 Previous current summary:
 $previous_summary
@@ -608,42 +697,36 @@ PROMPT
 run_codex_analyzer() {
   local screenshot_path=$1
   local summary_path=$2
-  local prompt
-  local command_args
+  local -a command_args
 
-  prompt=$(codex_prompt)
-  command_args=("$codex_command" exec -c 'approval_policy="never"' --image "$screenshot_path" --sandbox read-only --ephemeral --output-last-message "$summary_path")
+  command_args=("$codex_command" exec -c 'approval_policy="never"' --image "$screenshot_path" --sandbox read-only --ephemeral --cd "$REPO_ROOT" --output-last-message "$summary_path")
 
   if [[ -n "$codex_model" ]]; then
     command_args+=(--model "$codex_model")
   fi
 
-  command_args+=("$prompt")
-  "${command_args[@]}"
+  codex_prompt | "${command_args[@]}" -
 }
 
 # Invoke Codex CLI without image input to refresh current-summary.md.
 run_codex_text_summary() {
   local latest_summary_path=$1
   local output_path=$2
-  local prompt
-  local command_args
+  local -a command_args
 
-  prompt=$(current_summary_prompt "$latest_summary_path")
-  command_args=("$codex_command" exec -c 'approval_policy="never"' --sandbox read-only --ephemeral --output-last-message "$output_path")
+  command_args=("$codex_command" exec -c 'approval_policy="never"' --sandbox read-only --ephemeral --cd "$REPO_ROOT" --output-last-message "$output_path")
 
   if [[ -n "$codex_model" ]]; then
     command_args+=(--model "$codex_model")
   fi
 
-  command_args+=("$prompt")
-  "${command_args[@]}"
+  current_summary_prompt "$latest_summary_path" | "${command_args[@]}" -
 }
 
 # Capture one host desktop screenshot through the configured command.
 capture_screenshot() {
   local screenshot_path=$1
-  "$capture_command" "$screenshot_path" >/dev/null
+  "$capture_command" "$screenshot_path"
 }
 
 # Write the initial current-summary.md before any screenshot has been analyzed.
@@ -704,18 +787,41 @@ wait_for_next_capture() {
 
 # Run one capture, analysis, current-summary update, and file-rollup cycle.
 run_iteration() {
-  local shot_id screenshot_path summary_path analyzer_log_path failure_message index_message
+  local shot_id screenshot_path summary_path capture_log_path analyzer_log_path failure_message index_message
 
   screenshots_attempted=$((screenshots_attempted + 1))
   shot_id="$(filename_datetime_stamp)-$(printf '%04d' "$screenshots_attempted")"
   screenshot_path="$run_dir/screenshots/$shot_id.png"
   summary_path="$run_dir/summaries/$shot_id.md"
+  capture_log_path="$run_dir/screenshots/$shot_id.capture.log"
   analyzer_log_path="$run_dir/summaries/$shot_id.analyzer.log"
   latest_screenshot_path="$screenshot_path"
   latest_summary_path="$summary_path"
 
   render_dashboard "capturing screenshot" "capturing" "$screenshot_path" "" "" "$current_summary_status"
-  capture_screenshot "$screenshot_path"
+  if capture_screenshot "$screenshot_path" > "$capture_log_path" 2>&1; then
+    if [[ ! -s "$screenshot_path" ]]; then
+      failed_summaries=$((failed_summaries + 1))
+      latest_status="capture_failed"
+      failure_message="capture command did not create a non-empty screenshot"
+      write_capture_failure_summary "$summary_path" "$screenshot_path" "$failure_message"
+      current_summary_status="skipped after capture failure"
+      append_index_row "$shot_id" "$latest_status" "$screenshot_path" "$summary_path" "$failure_message"
+      write_activity_summary "$summary_path" "$latest_status" "$current_summary_status"
+      render_dashboard "cycle complete" "$latest_status" "$screenshot_path" "$summary_path" "complete" "$current_summary_status"
+      return 0
+    fi
+  else
+    failed_summaries=$((failed_summaries + 1))
+    latest_status="capture_failed"
+    failure_message=$(first_log_line "$capture_log_path")
+    write_capture_failure_summary "$summary_path" "$screenshot_path" "$failure_message"
+    current_summary_status="skipped after capture failure"
+    append_index_row "$shot_id" "$latest_status" "$screenshot_path" "$summary_path" "$failure_message"
+    write_activity_summary "$summary_path" "$latest_status" "$current_summary_status"
+    render_dashboard "cycle complete" "$latest_status" "$screenshot_path" "$summary_path" "complete" "$current_summary_status"
+    return 0
+  fi
 
   render_dashboard "analyzing screenshot" "analyzing" "$screenshot_path" "$summary_path" "" "$current_summary_status"
   if run_codex_analyzer "$screenshot_path" "$summary_path" > "$analyzer_log_path" 2>&1 && [[ -s "$summary_path" ]]; then
@@ -786,6 +892,7 @@ main() {
   done
 
   render_dashboard "complete" "complete" "$latest_screenshot_path" "$latest_summary_path" "complete" "$current_summary_status"
+  print_final_detailed_summary
 }
 
 main "$@"

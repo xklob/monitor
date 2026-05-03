@@ -73,6 +73,7 @@ count_files() {
 # Create fake capture, analyzer, analyzer-failure, and sleep commands for tests.
 create_fake_commands() {
   fake_capture="$WORK_DIR/fake-capture"
+  fake_capture_fail="$WORK_DIR/fake-capture-fail"
   fake_codex="$WORK_DIR/fake-codex"
   fake_codex_fail="$WORK_DIR/fake-codex-fail"
   fake_sleep="$WORK_DIR/fake-sleep"
@@ -86,15 +87,27 @@ printf 'fake png bytes\n' > "$output_path"
 printf '%s\n' "$output_path"
 FAKE_CAPTURE
 
+  cat > "$fake_capture_fail" <<'FAKE_CAPTURE_FAIL'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'fake capture failure\n' >&2
+exit 41
+FAKE_CAPTURE_FAIL
+
   cat > "$fake_codex" <<'FAKE_CODEX'
 #!/usr/bin/env bash
 set -euo pipefail
 summary_path=""
+read_prompt_stdin="false"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --output-last-message)
       summary_path=$2
       shift 2
+      ;;
+    -)
+      read_prompt_stdin="true"
+      shift
       ;;
     *)
       shift
@@ -102,6 +115,19 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$summary_path" ]] || exit 2
+prompt_input=""
+if [[ "$read_prompt_stdin" == "true" ]]; then
+  prompt_input=$(cat)
+elif [[ "${MONITOR_FAKE_REQUIRE_STDIN_PROMPT:-}" == "1" ]]; then
+  printf 'expected prompt on stdin with "-" argument\n' >&2
+  exit 44
+fi
+if [[ -n "${MONITOR_FAKE_CODEX_PROMPT_LOG:-}" ]]; then
+  {
+    printf '%s\n' "--- $(basename "$summary_path") ---"
+    printf '%s\n' "$prompt_input"
+  } >> "$MONITOR_FAKE_CODEX_PROMPT_LOG"
+fi
 mkdir -p "$(dirname "$summary_path")"
 case "$(basename "$summary_path")" in
   *current-summary*)
@@ -122,6 +148,9 @@ One or more screenshots have been analyzed successfully.
 
 The user appears to be validating terminal output.
 
+The detailed fake current summary keeps a lower paragraph that should still be
+included in the deterministic activity-summary detail section.
+
 # Uncertainty
 
 This is synthetic test output.
@@ -140,6 +169,9 @@ A terminal-oriented Monitor test is running.
 # Notable Changes
 
 The fake analyzer produced deterministic output.
+
+This lower fake screenshot detail should be preserved in activity-summary.md
+when Monitor keeps more than the first few lines of a detailed analysis.
 
 # Uncertainty
 
@@ -162,7 +194,7 @@ set -euo pipefail
 printf '%s\n' "$1" >> "${MONITOR_TEST_SLEEP_LOG:?}"
 FAKE_SLEEP
 
-  chmod +x "$fake_capture" "$fake_codex" "$fake_codex_fail" "$fake_sleep"
+  chmod +x "$fake_capture" "$fake_capture_fail" "$fake_codex" "$fake_codex_fail" "$fake_sleep"
 }
 
 # Run the Monitor CLI with fake commands and redirected terminal output.
@@ -176,6 +208,9 @@ run_monitor() {
   MONITOR_ENV_FILE="$WORK_DIR/missing.env" \
   MONITOR_TEST_STOP_AFTER_ITERATIONS="${MONITOR_TEST_STOP_AFTER_ITERATIONS:-}" \
   MONITOR_TEST_SLEEP_LOG="$WORK_DIR/sleep.log" \
+  MONITOR_FAKE_CODEX_PROMPT_LOG="${MONITOR_FAKE_CODEX_PROMPT_LOG:-}" \
+  MONITOR_FAKE_REQUIRE_STDIN_PROMPT="${MONITOR_FAKE_REQUIRE_STDIN_PROMPT:-}" \
+  MONITOR_FAKE_CURRENT_SUMMARY_FAIL="${MONITOR_FAKE_CURRENT_SUMMARY_FAIL:-}" \
   bash "$REPO_ROOT/src/monitor.sh" "$@" > "$output_file"
 }
 
@@ -207,10 +242,33 @@ test_once_creates_expected_files() {
   assert_contains "$output_file" "Analyzer: codex"
   assert_contains "$output_file" "Latest Analysis"
   assert_contains "$output_file" "Current Summary"
+  assert_contains "$output_file" "Final Detailed Summary"
+  assert_contains "$output_file" "The detailed fake current summary keeps a lower paragraph"
   assert_contains "$run_dir/activity-summary.md" "The desktop shows a fake test session."
+  assert_contains "$run_dir/activity-summary.md" "This lower fake screenshot detail should be preserved"
+  assert_contains "$run_dir/activity-summary.md" "The detailed fake current summary keeps a lower paragraph"
   assert_contains "$run_dir/activity-summary.md" "- Current summary updates: 1"
   assert_contains "$run_dir/current-summary.md" "Monitor is watching a fake test session"
   assert_contains "$run_dir/index.tsv" "analysis_succeeded"
+}
+
+# Verify Codex prompts are detailed and are sent over stdin instead of argv.
+test_prompts_request_detailed_output_and_use_stdin() {
+  local output_file runs_root prompt_log
+
+  output_file="$WORK_DIR/prompt.out"
+  runs_root="$WORK_DIR/prompt-runs"
+  prompt_log="$WORK_DIR/prompts.log"
+  MONITOR_FAKE_CODEX_PROMPT_LOG="$prompt_log" \
+  MONITOR_FAKE_REQUIRE_STDIN_PROMPT=1 \
+  run_monitor "$output_file" --once --output-dir "$runs_root"
+
+  assert_contains "$prompt_log" "Write a detailed, evidence-dense Markdown record"
+  assert_contains "$prompt_log" "aim for roughly 600 to 1000 words"
+  assert_contains "$prompt_log" "Write a detailed running narrative"
+  assert_contains "$prompt_log" "aim for roughly 700 to 1200 words"
+  assert_contains "$prompt_log" "Previous current summary:"
+  assert_contains "$prompt_log" "Latest screenshot analysis:"
 }
 
 # Verify bounded progress, countdown display, and sleep behavior.
@@ -312,6 +370,29 @@ test_failure_records_and_continues() {
   assert_contains "$run_dir/activity-summary.md" "Analysis failed for this screenshot."
 }
 
+# Verify capture failures are recorded and do not abort count-based runs.
+test_capture_failure_records_and_continues() {
+  local output_file runs_root run_dir failed_count
+
+  output_file="$WORK_DIR/capture-failure.out"
+  runs_root="$WORK_DIR/capture-failure-runs"
+  MONITOR_CAPTURE_COMMAND="$fake_capture_fail" \
+  MONITOR_CODEX_COMMAND="$fake_codex" \
+  MONITOR_SLEEP_COMMAND="$fake_sleep" \
+  MONITOR_ENV_FILE="$WORK_DIR/missing.env" \
+  MONITOR_TEST_SLEEP_LOG="$WORK_DIR/sleep.log" \
+  bash "$REPO_ROOT/src/monitor.sh" --count 2 --interval 1 --output-dir "$runs_root" > "$output_file"
+
+  run_dir=$(latest_run_dir "$runs_root")
+  assert_equals "0" "$(count_files "$run_dir/screenshots" '*.png')" "capture failure screenshot count"
+  assert_equals "2" "$(count_files "$run_dir/summaries" '*.md')" "capture failure summary count"
+  failed_count=$(grep -c 'capture_failed' "$run_dir/index.tsv")
+  assert_equals "2" "$failed_count" "capture failed index rows"
+  assert_contains "$output_file" "Screenshots: 2 attempted, 0 analyzed, 2 failed"
+  assert_contains "$run_dir/activity-summary.md" "Screenshot capture failed before analysis"
+  assert_contains "$run_dir/index.tsv" "fake capture failure"
+}
+
 # Verify current-summary failures are recorded without stopping the run.
 test_current_summary_failure_preserves_loop() {
   local output_file runs_root run_dir
@@ -349,11 +430,13 @@ main() {
   create_fake_commands
   test_help_prints_usage
   test_once_creates_expected_files
+  test_prompts_request_detailed_output_and_use_stdin
   test_bounded_progress_and_countdown
   test_unbounded_progress_uses_infinity
   test_env_file_loading
   test_environment_overrides_env_file
   test_failure_records_and_continues
+  test_capture_failure_records_and_continues
   test_current_summary_failure_preserves_loop
   printf 'monitor_cli_test: all tests passed\n'
 }
